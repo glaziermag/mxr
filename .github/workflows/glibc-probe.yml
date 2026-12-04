@@ -1,0 +1,37 @@
+name: glibc-probe
+on:
+  push:
+    branches: [glibc-probe]
+  workflow_dispatch:
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-unknown-linux-gnu
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Install system dependencies (same packages as release.yml)
+        run: |
+          sudo apt-get -o Acquire::Retries=3 update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=3 install -y libssl-dev libasound2-dev libdbus-1-dev pkg-config
+      - name: Build web SPA
+        working-directory: apps/web
+        run: npm ci && npm run build
+      - name: Build (same command as release.yml "Build (native)")
+        run: cargo build --release --locked --target x86_64-unknown-linux-gnu -p mxr -p mxr-mailmerge --features semantic-local,web-ui
+      - name: glibc symbol versions
+        run: |
+          grep -E '^PRETTY_NAME' /etc/os-release; ldd --version | head -1
+          for b in mxr mxr-mailmerge mxr-chime-player; do
+            f=target/x86_64-unknown-linux-gnu/release/$b
+            [ -f "$f" ] || continue
+            echo "PROBE $b max=$(objdump -T "$f" | grep -oE 'GLIBC_2\.[0-9]+' | sort -uV | tail -1) acosf=$(objdump -T "$f" | awk '$NF=="acosf"{print $(NF-1)}')"
+          done
