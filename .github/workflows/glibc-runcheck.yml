@@ -1,0 +1,19 @@
+name: glibc-runcheck
+on:
+  push:
+    branches: [glibc-runcheck]
+  workflow_dispatch:
+jobs:
+  run:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Run published Linux binaries on Ubuntu 24.04
+        run: |
+          grep -E '^PRETTY_NAME' /etc/os-release; ldd --version | head -1
+          for v in v0.6.176 v0.6.282; do
+            mkdir -p "$v" && curl -fsSL "https://github.com/planetaryescape/mxr/releases/download/$v/mxr-$v-linux-x86_64.tar.gz" | tar -xz -C "$v" ./mxr
+            for i in 1 2; do
+              out=$("./$v/mxr" --version 2>&1); rc=$?
+              echo "RUNCHECK $v try$i rc=$rc :: $(echo "$out" | head -1)"
+            done
+          done
