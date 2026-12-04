@@ -3,6 +3,8 @@ on:
   push:
     branches: [glibc-probe]
   workflow_dispatch:
+env:
+  CARGO_TARGET_DIR: target
 jobs:
   build:
     strategy:
@@ -29,9 +31,29 @@ jobs:
         run: cargo build --release --locked --target x86_64-unknown-linux-gnu -p mxr -p mxr-mailmerge --features semantic-local,web-ui
       - name: glibc symbol versions
         run: |
-          grep -E '^PRETTY_NAME' /etc/os-release; ldd --version | head -1
-          for b in mxr mxr-mailmerge mxr-chime-player; do
-            f=target/x86_64-unknown-linux-gnu/release/$b
-            [ -f "$f" ] || continue
-            echo "PROBE $b max=$(objdump -T "$f" | grep -oE 'GLIBC_2\.[0-9]+' | sort -uV | tail -1) acosf=$(objdump -T "$f" | awk '$NF=="acosf"{print $(NF-1)}')"
+          grep -E '^PRETTY_NAME' /etc/os-release; getconf GNU_LIBC_VERSION
+          f=target/x86_64-unknown-linux-gnu/release/mxr
+          ls -l "$f"
+          echo "PROBE built-on=${{ matrix.os }} max=$(objdump -T "$f" | grep -oE 'GLIBC_2\.[0-9]+' | sort -uV | tail -1) acosf=$(objdump -T "$f" | awk '$NF=="acosf"{print $(NF-1)}')"
+          echo "PROBE built-on=${{ matrix.os }} GLIBC_2.43-symbols: $(objdump -T "$f" | awk '$(NF-1)=="(GLIBC_2.43)"{print $NF}' | sort | tr '\n' ' ')"
+          echo "PROBE built-on=${{ matrix.os }} host-run: $("$f" --version 2>&1 | head -1)"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mxr-${{ matrix.os }}
+          path: target/x86_64-unknown-linux-gnu/release/mxr
+          retention-days: 3
+  run-on-2404:
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v8
+      - name: Run each build on Ubuntu 24.04
+        run: |
+          grep -E '^PRETTY_NAME' /etc/os-release; getconf GNU_LIBC_VERSION
+          for d in mxr-ubuntu-24.04 mxr-ubuntu-latest; do
+            chmod +x "$d/mxr"
+            for i in 1 2; do
+              rc=0; out=$("./$d/mxr" --version 2>&1) || rc=$?
+              echo "RUNPROBE $d try$i rc=$rc :: $(echo "$out" | head -1)"
+            done
           done
