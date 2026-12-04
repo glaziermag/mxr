@@ -13,7 +13,7 @@ jobs:
           for v in v0.6.176 v0.6.282; do
             mkdir -p "$v" && curl -fsSL "https://github.com/planetaryescape/mxr/releases/download/$v/mxr-$v-linux-x86_64.tar.gz" | tar -xz -C "$v" ./mxr
             for i in 1 2; do
-              out=$("./$v/mxr" --version 2>&1); rc=$?
+              rc=0; out=$("./$v/mxr" --version 2>&1) || rc=$?
               echo "RUNCHECK $v try$i rc=$rc :: $(echo "$out" | head -1)"
             done
           done
